@@ -1,0 +1,7 @@
+langchain
+langchain-text-splitters
+docling
+qdrant-client
+google-genai
+streamlit
+python-dotenv
