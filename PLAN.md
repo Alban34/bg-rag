@@ -299,10 +299,10 @@ Native Streamlit support, free, public URL, automatic restarts. Since data lives
 **Steps:**
 1. Create a Space → **Streamlit** SDK.
 2. Push the code (`app.py`, `requirements.txt`, `src/` modules).
-3. Add secrets under **Settings → Secrets**: `GEMINI_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
+3. Add secrets under **Settings → Secrets**: `MISTRAL_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
 4. The Space builds and exposes a public URL.
 
-> Using `gemini-embedding-001` (API) means no large local model to load, so even the smallest free Space tier is sufficient.
+> Using `mistral-embed` (API) means no large local model to load, so even the smallest free Space tier is sufficient. The Space installs only `requirements.txt` (runtime deps); the heavy ingestion libraries in `requirements-ingest.txt` (Docling, OCR) run locally only.
 
 ### 6.2 Alternative — Render (free tier)
 

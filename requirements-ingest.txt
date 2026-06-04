@@ -1,0 +1,7 @@
+# Local ingestion pipeline (scripts/ingest.py): PDF extraction + chunking.
+# Includes the runtime deps plus the heavy extraction libraries (Docling, torch,
+# OCR). NOT needed by the deployed app, which only runs Q&A.
+-r requirements.txt
+langchain
+langchain-text-splitters
+docling

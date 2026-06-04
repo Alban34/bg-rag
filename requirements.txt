@@ -1,6 +1,5 @@
-langchain
-langchain-text-splitters
-docling
+# Runtime dependencies for the deployed Q&A app (app.py).
+# Ingestion-only deps (Docling, langchain) live in requirements-ingest.txt.
 qdrant-client
 mistralai
 streamlit

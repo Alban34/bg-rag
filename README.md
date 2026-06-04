@@ -1,3 +1,15 @@
+---
+title: Board Game Rules Assistant
+emoji: 🎲
+colorFrom: indigo
+colorTo: purple
+sdk: streamlit
+sdk_version: 1.58.0
+python_version: "3.12"
+app_file: app.py
+pinned: false
+---
+
 # 🎲 bg-rag — RAG assistant for board game rules
 
 Ask a question in French about a board game's rules and get an answer in a few
@@ -32,13 +44,17 @@ See [PLAN.md](PLAN.md) for the detailed architecture plan.
 
 ```bash
 uv venv --python 3.12 .venv
-uv pip install -r requirements.txt
+uv pip install -r requirements-ingest.txt   # full local setup (Q&A + ingestion)
 
 cp .env.example .env   # then fill in your keys
 ```
 
 Run everything through the venv interpreter: `.venv/bin/python ...`
 (or `source .venv/bin/activate` first).
+
+> `requirements.txt` holds only the lightweight **runtime** deps used by the
+> deployed app (Streamlit, Qdrant, Mistral). `requirements-ingest.txt` adds the
+> heavy **ingestion** libraries (Docling, OCR) needed locally to index PDFs.
 
 ## Index a new game
 

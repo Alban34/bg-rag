@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -14,7 +15,6 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from src.chunk import Chunk
 from src.config import (
     EMBEDDING_DIM,
     QDRANT_COLLECTION,
@@ -22,6 +22,9 @@ from src.config import (
     get_qdrant_url,
 )
 from src.embeddings import embed_documents, embed_query
+
+if TYPE_CHECKING:
+    from src.chunk import Chunk
 
 
 @dataclass
@@ -65,7 +68,7 @@ def _next_id() -> int:
     return client.count(collection_name=QDRANT_COLLECTION, exact=True).count
 
 
-def index_chunks(chunks: list[Chunk], start_id: int | None = None) -> int:
+def index_chunks(chunks: list["Chunk"], start_id: int | None = None) -> int:
     """Index a list of chunks. Returns the next available id."""
     ensure_collection()
     client = get_client()
