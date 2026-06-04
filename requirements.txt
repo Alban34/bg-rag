@@ -2,6 +2,6 @@ langchain
 langchain-text-splitters
 docling
 qdrant-client
-google-genai
+mistralai
 streamlit
 python-dotenv

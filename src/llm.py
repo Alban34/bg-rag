@@ -1,15 +1,14 @@
-"""Generation wrapper around Gemini (google-genai SDK).
+"""Generation wrapper around Mistral (mistralai SDK).
 
 The end-user answer is always produced in French, even though the source rules
-are in English. This is enforced through the system instruction.
+are in English. This is enforced through the system message.
 """
 
 from functools import lru_cache
 
-from google import genai
-from google.genai import types
+from mistralai.client import Mistral
 
-from src.config import LLM_MODEL, get_gemini_api_key
+from src.config import LLM_MODEL, get_mistral_api_key
 
 SYSTEM_PROMPT = """You are an expert assistant for board game rules.
 Always answer in French, clearly and concisely, relying ONLY on the provided
@@ -22,16 +21,18 @@ Do not make assumptions beyond the context."""
 
 
 @lru_cache(maxsize=1)
-def _get_client() -> genai.Client:
-    return genai.Client(api_key=get_gemini_api_key())
+def _get_client() -> Mistral:
+    return Mistral(api_key=get_mistral_api_key())
 
 
 def generate(user_prompt: str) -> str:
     """Generate an answer from the user prompt (context + question)."""
     client = _get_client()
-    response = client.models.generate_content(
+    response = client.chat.complete(
         model=LLM_MODEL,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
     )
-    return response.text
+    return response.choices[0].message.content

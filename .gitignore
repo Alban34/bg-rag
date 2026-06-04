@@ -8,6 +8,7 @@ env/
 
 # Secrets
 .env
+private/
 
 # Data & models
 data/pdfs/*.pdf

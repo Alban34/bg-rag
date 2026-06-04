@@ -9,6 +9,7 @@ from qdrant_client.models import (
     FieldCondition,
     Filter,
     MatchValue,
+    PayloadSchemaType,
     PointStruct,
     VectorParams,
 )
@@ -51,6 +52,11 @@ def ensure_collection() -> None:
                 size=EMBEDDING_DIM, distance=Distance.COSINE
             ),
         )
+        client.create_payload_index(
+            collection_name=QDRANT_COLLECTION,
+            field_name="game_id",
+            field_schema=PayloadSchemaType.KEYWORD,
+        )
 
 
 def _next_id() -> int:
@@ -89,14 +95,14 @@ def search(question: str, game_id: str, k: int) -> list[SearchHit]:
     """Search the closest chunks, restricted to the selected game."""
     client = get_client()
     query_vector = embed_query(question)
-    results = client.search(
+    results = client.query_points(
         collection_name=QDRANT_COLLECTION,
-        query_vector=query_vector,
+        query=query_vector,
         query_filter=Filter(
             must=[FieldCondition(key="game_id", match=MatchValue(value=game_id))]
         ),
         limit=k,
-    )
+    ).points
     return [
         SearchHit(
             text=r.payload["text"],

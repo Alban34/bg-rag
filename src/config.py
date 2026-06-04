@@ -18,8 +18,8 @@ def _require(name: str) -> str:
 
 
 # Secrets (resolved at runtime, not at import time, to keep tests simple)
-def get_gemini_api_key() -> str:
-    return _require("GEMINI_API_KEY")
+def get_mistral_api_key() -> str:
+    return _require("MISTRAL_API_KEY")
 
 
 def get_qdrant_url() -> str:
@@ -31,12 +31,12 @@ def get_qdrant_api_key() -> str:
 
 
 # Parameters with defaults
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "mistral-embed")
+LLM_MODEL = os.getenv("LLM_MODEL", "mistral-small-latest")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "boardgames")
 
 # Pipeline constants
-EMBEDDING_DIM = 768  # Matryoshka output dimensionality for gemini-embedding-001
+EMBEDDING_DIM = 1024  # Output dimensionality for mistral-embed
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 150
 TOP_K = 5
