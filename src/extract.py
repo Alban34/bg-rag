@@ -43,20 +43,47 @@ def _get_converter() -> DocumentConverter:
     return _converter
 
 
-def _detect_printed_page(blocks: list[str], fallback: int) -> int:
-    """Return the page number printed on the page, if any.
+def _bottom_number(blocks: list[str]) -> int | None:
+    """Return the last short digits-only text block on a page, if any.
 
-    Rulebooks often have an unnumbered cover, so the PDF's physical page sequence
-    (what Docling reports) is shifted from the page numbers printed in the booklet
-    and read by the user. The printed number usually appears as its own short,
-    digits-only text block near the bottom of the page. We use the last such block;
-    if none is found (e.g. cover or back page), we fall back to the physical number.
+    The page number printed in a booklet usually appears as its own short,
+    digits-only block near the bottom of the page, so we scan from the end.
     """
     for block in reversed(blocks):
         stripped = block.strip()
         if stripped.isdigit() and len(stripped) <= 3:
             return int(stripped)
-    return fallback
+    return None
+
+
+def _resolve_printed_pages(pages: list[tuple[int, list[str]]]) -> list[int]:
+    """Map physical page numbers to the page numbers printed in the rulebook.
+
+    Rulebooks often have an unnumbered cover, so the PDF's physical page sequence
+    (what Docling reports) is shifted from the page numbers printed in the booklet.
+    Printed numbers increase by 1 per physical page with a *constant* offset, so we
+    read a candidate number from the bottom of each page and keep the offset shared
+    by the most pages. Spurious numbers (card costs, stats on card-heavy games) do
+    not form a consistent offset, so they are ignored. If no offset wins clearly,
+    we fall back to the physical page numbers.
+    """
+    offsets: dict[int, int] = {}
+    for page_no, blocks in pages:
+        candidate = _bottom_number(blocks)
+        if candidate is None:
+            continue
+        offset = candidate - page_no
+        # Printed numbering starts at 1 on some physical page, so the printed
+        # number never exceeds the physical one: only small, non-positive offsets
+        # are plausible (a real cover adds just a few unnumbered pages).
+        if -9 <= offset <= 0:
+            offsets[offset] = offsets.get(offset, 0) + 1
+
+    if offsets:
+        best_offset, support = max(offsets.items(), key=lambda kv: kv[1])
+        if support >= 2:
+            return [page_no + best_offset for page_no, _ in pages]
+    return [page_no for page_no, _ in pages]
 
 
 def extract_pdf(pdf_path: str, max_pages: int | None = None) -> list[PageText]:
@@ -92,10 +119,9 @@ def extract_pdf(pdf_path: str, max_pages: int | None = None) -> list[PageText]:
         page_no = prov[0].page_no
         pages.setdefault(page_no, []).append(text)
 
+    sorted_pages = sorted(pages.items())
+    printed = _resolve_printed_pages(sorted_pages)
     return [
-        PageText(
-            page=_detect_printed_page(blocks, fallback=page_no),
-            text="\n\n".join(blocks),
-        )
-        for page_no, blocks in sorted(pages.items())
+        PageText(page=printed[i], text="\n\n".join(blocks))
+        for i, (_, blocks) in enumerate(sorted_pages)
     ]

@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.chunk import chunk_pages  # noqa: E402
 from src.extract import extract_pdf  # noqa: E402
-from src.vector_store import ensure_collection, index_chunks  # noqa: E402
+from src.vector_store import delete_game, ensure_collection, index_chunks  # noqa: E402
 
 
 def _slugify(name: str) -> str:
@@ -112,8 +112,11 @@ def _ingest_one(
 
     print("[3/3] Indexing into Qdrant...")
     ensure_collection()
-    next_id = index_chunks(chunks)
-    print(f"      Done. {len(chunks)} chunks indexed (next id: {next_id}).")
+    removed = delete_game(game_id)
+    if removed:
+        print(f"      Replaced existing '{game_id}': {removed} old chunk(s) removed.")
+    indexed = index_chunks(chunks)
+    print(f"      Done. {indexed} chunks indexed.")
     print(f"Game '{game_name}' ({game_id}) is ready to be queried.")
 
 

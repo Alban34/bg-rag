@@ -1,5 +1,6 @@
 """Qdrant client: collection setup, indexing, game-filtered search, game listing."""
 
+import uuid
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -62,22 +63,38 @@ def ensure_collection() -> None:
         )
 
 
-def _next_id() -> int:
-    """Return the next free point id, based on the current collection size."""
+def delete_game(game_id: str) -> int:
+    """Remove all chunks of a game so it can be re-ingested cleanly.
+
+    Returns the number of points deleted. Safe to call when the game (or the
+    collection) does not exist yet.
+    """
     client = get_client()
-    return client.count(collection_name=QDRANT_COLLECTION, exact=True).count
+    if not client.collection_exists(QDRANT_COLLECTION):
+        return 0
+    before = client.count(collection_name=QDRANT_COLLECTION, exact=True).count
+    client.delete(
+        collection_name=QDRANT_COLLECTION,
+        points_selector=Filter(
+            must=[FieldCondition(key="game_id", match=MatchValue(value=game_id))]
+        ),
+    )
+    after = client.count(collection_name=QDRANT_COLLECTION, exact=True).count
+    return before - after
 
 
-def index_chunks(chunks: list["Chunk"], start_id: int | None = None) -> int:
-    """Index a list of chunks. Returns the next available id."""
+def index_chunks(chunks: list["Chunk"]) -> int:
+    """Index a list of chunks. Returns the number of points indexed.
+
+    Point ids are random UUIDs, so re-ingesting a game never collides with the
+    ids of other games. Call delete_game(game_id) first to replace a game.
+    """
     ensure_collection()
     client = get_client()
-    if start_id is None:
-        start_id = _next_id()
     vectors = embed_documents([c.text for c in chunks])
     points = [
         PointStruct(
-            id=start_id + i,
+            id=str(uuid.uuid4()),
             vector=vector,
             payload={
                 "text": chunk.text,
@@ -88,10 +105,10 @@ def index_chunks(chunks: list["Chunk"], start_id: int | None = None) -> int:
                 "chunk_index": chunk.chunk_index,
             },
         )
-        for i, (chunk, vector) in enumerate(zip(chunks, vectors))
+        for chunk, vector in zip(chunks, vectors)
     ]
     client.upsert(collection_name=QDRANT_COLLECTION, points=points)
-    return start_id + len(points)
+    return len(points)
 
 
 def search(question: str, game_id: str, k: int) -> list[SearchHit]:
