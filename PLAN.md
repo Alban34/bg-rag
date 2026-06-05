@@ -19,6 +19,7 @@
 7. [Project Structure](#7-project-structure)
 8. [Implementation Roadmap](#8-implementation-roadmap)
 9. [Free-Tier Quotas and Limits](#9-free-tier-quotas-and-limits)
+10. [V2 — Vision (ingestion + card reader)](#10-v2--vision-ingestion--card-reader)
 
 ---
 
@@ -459,3 +460,105 @@ Each question costs **2 calls**: one embedding (`mistral-embed`) + one generatio
 ### Next step
 
 The plan, code skeleton (`src/` modules, `ingest.py`, `app.py`), ingestion, and deployment are implemented and live — see the roadmap above (all steps complete). The codebase is in English with French-only Q&A.
+
+---
+
+## 10. V2 — Vision (ingestion + card reader)
+
+V2 brings the **vision model** (`pixtral-12b-latest`) into the project to handle
+the games that plain OCR cannot: card-heavy rulebooks, where the rules are baked
+into artwork and scattered across many small cards. It has two complementary
+parts:
+
+- **10.1 Vision-based ingestion** — *implemented*. Re-transcribe rulebook pages
+  with Pixtral so the indexed text is clean. This improves **every** text Q&A on
+  card-heavy games.
+- **10.2 Card reader** — *implemented*. Photograph a single card in-game and get
+  a French explanation grounded in the official rules.
+
+### 10.1 Vision-based ingestion (implemented)
+
+> **Goal**: replace flat OCR with a vision transcription so the vector store
+> holds readable rules even for card-heavy games.
+
+Plain OCR (Docling/RapidOCR) mangles card-heavy rulebooks (`Buidings`, `Troulle`,
+stray card values mistaken for page numbers). The fix renders each page to an
+image and asks Pixtral to transcribe it into clean, structured English.
+
+```mermaid
+flowchart LR
+    PDF[Rulebook PDF] --> RENDER[Render each page<br/>PyMuPDF -> PNG]
+    RENDER --> VLM[Pixtral transcription<br/>PAGE: n + clean text]
+    VLM --> CHUNK[Chunk per page] --> QDR[(Qdrant index)]
+```
+
+- **Module**: `src/vision_extract.py` exposes `extract_pdf_vision(pdf_path,
+  max_pages=None) -> list[PageText]`, a drop-in alternative to
+  `src.extract.extract_pdf`.
+- **Rendering**: PyMuPDF (`fitz`) rasterizes pages at ~144 DPI (zoom 2.0).
+  PyMuPDF is ingestion-only (added to `requirements-ingest.txt`), not deployed.
+- **Transcription**: each page image is sent to `VISION_MODEL`
+  (`pixtral-12b-latest`, configurable via env). The model returns a robust
+  delimiter format — `PAGE: <n or NONE>` then `---` then the transcription —
+  which avoids the JSON-escaping fragility of multi-line strings. The model reads
+  the **printed page number** directly from the page; if absent, we fall back to
+  the physical page index.
+- **Pipeline**: `scripts/ingest.py --vision` swaps the extractor; chunking,
+  embedding and indexing are unchanged. Re-ingestion stays idempotent
+  (`delete_game` + UUID ids).
+- **Result on Moon Colony Bloodbath**: OCR produced bogus pages and garbled text;
+  vision produced clean pages 1–12 and 39 well-formed chunks. The previously
+  unanswerable "comment perd-on ?" is now answered correctly with a page-7
+  citation.
+
+**Trade-offs**: one vision call per page (slower, uses Mistral vision quota), so
+`--vision` is opt-in — use it for card-heavy games; plain Docling OCR stays the
+default for text-dense rulebooks where it already works.
+
+### 10.2 Card reader (implemented)
+
+> **Goal**: let a player photograph a game card with their phone and get a French
+> explanation of how it works, grounded in that game's official rules.
+
+This is a **multimodal** extension of the current text RAG. The vision model
+(`pixtral-12b-latest`) looks at the photo while also receiving the game's indexed
+rules as context, so it explains the card's icons and values **according to the
+official rulebook**, not with a generic guess.
+
+```mermaid
+flowchart LR
+    PHOTO[Card photo<br/>st.camera_input] --> OCR[Pixtral: transcribe card]
+    OCR --> RET[Retrieve relevant<br/>rule chunks for the game]
+    RAG[(Qdrant index,<br/>selected game)] --> RET
+    PHOTO --> VLM[Pixtral: explain card]
+    RET --> VLM
+    VLM --> ANS[French explanation<br/>+ rulebook page citations]
+```
+
+- **Module**: `src/card_reader.py` exposes `explain_card(image_bytes, game_id,
+  question_fr=None, mime=..., k=TOP_K) -> CardExplanation(text, sources,
+  card_text)`. It (1) transcribes the card with Pixtral to build a retrieval
+  query, (2) retrieves the most relevant rule chunks for the game, (3) asks
+  Pixtral to explain the card in French while looking at the photo and citing the
+  rulebook page(s). Two vision calls per explanation.
+- **UI** (`app.py`): a second tab **"Explain a card"** with
+  `st.camera_input` (opens the phone camera) and an `st.file_uploader` fallback,
+  plus an optional French question field. The text Q&A tab is unchanged.
+- **Deploy-safe**: `card_reader.py` imports only runtime deps (Qdrant, Mistral),
+  not PyMuPDF/Docling, so the deployed app still works on the light requirements.
+
+#### Known limitations
+
+- Blurry / angled / glare-heavy photos degrade accuracy; a clear, flat shot works
+  best.
+- Highly game-specific iconography is decoded better when the relevant rules are
+  retrieved and provided as context (hence the RAG combo).
+- Vision calls cost more than text calls, but stay within the free tier for
+  personal use.
+
+### 10.3 Scope note
+
+V2 **augments** V1; it does not replace the text Q&A. The text mode remains the
+default; the card reader is an additional mode.
+
+

@@ -170,10 +170,21 @@ local network:
 streamlit run app.py --server.address 0.0.0.0 --server.port 8501
 ```
 
+The UI has two tabs per game:
+
+- **Ask a question** — type a question in French and get an answer grounded in the
+  rulebook, with page citations.
+- **Explain a card** — photograph a single card (or upload a photo) and get a
+  French explanation of what it does, decoded from the card's icons and values and
+  grounded in the official rules (with page citations). Optionally add a specific
+  question about the card. Works best with a clear, flat shot.
+
 ## Model configuration
 
 The Mistral model is set via `LLM_MODEL` in `.env` (default `mistral-small-latest`).
-Switch to another Mistral model if needed — no code change required.
+The vision model for card reading and `--vision` ingestion is set via
+`VISION_MODEL` (default `pixtral-12b-latest`). Switch to another Mistral model if
+needed — no code change required.
 
 ## Tests
 
