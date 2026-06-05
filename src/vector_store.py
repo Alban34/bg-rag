@@ -83,6 +83,39 @@ def delete_game(game_id: str) -> int:
     return before - after
 
 
+def game_point_ids(game_id: str) -> list[str]:
+    """Return the ids of all points currently stored for a game."""
+    client = get_client()
+    if not client.collection_exists(QDRANT_COLLECTION):
+        return []
+    ids: list[str] = []
+    next_page = None
+    while True:
+        records, next_page = client.scroll(
+            collection_name=QDRANT_COLLECTION,
+            scroll_filter=Filter(
+                must=[FieldCondition(key="game_id", match=MatchValue(value=game_id))]
+            ),
+            with_payload=False,
+            with_vectors=False,
+            limit=256,
+            offset=next_page,
+        )
+        ids.extend(record.id for record in records)
+        if next_page is None:
+            break
+    return ids
+
+
+def delete_points(ids: list[str]) -> int:
+    """Delete points by id. Returns the number of ids requested."""
+    if not ids:
+        return 0
+    client = get_client()
+    client.delete(collection_name=QDRANT_COLLECTION, points_selector=ids)
+    return len(ids)
+
+
 def index_chunks(chunks: list["Chunk"]) -> int:
     """Index a list of chunks. Returns the number of points indexed.
 

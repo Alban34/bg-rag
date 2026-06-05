@@ -38,6 +38,7 @@ def get_app_password() -> str | None:
 # Parameters with defaults
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "mistral-embed")
 LLM_MODEL = os.getenv("LLM_MODEL", "mistral-small-latest")
+VISION_MODEL = os.getenv("VISION_MODEL", "pixtral-12b-latest")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "boardgames")
 
 # Pipeline constants

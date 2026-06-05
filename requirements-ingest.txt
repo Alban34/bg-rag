@@ -5,3 +5,5 @@
 langchain
 langchain-text-splitters
 docling
+# Vision ingestion (--vision): render PDF pages to images for Pixtral.
+pymupdf

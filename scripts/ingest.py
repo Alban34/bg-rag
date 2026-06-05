@@ -24,7 +24,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.chunk import chunk_pages  # noqa: E402
 from src.extract import extract_pdf  # noqa: E402
-from src.vector_store import delete_game, ensure_collection, index_chunks  # noqa: E402
+from src.vector_store import (  # noqa: E402
+    delete_points,
+    ensure_collection,
+    game_point_ids,
+    index_chunks,
+)
+from src.vision_extract import extract_pdf_vision  # noqa: E402
 
 
 def _slugify(name: str) -> str:
@@ -77,15 +83,18 @@ def _ingest_one(
     game_id: str | None,
     game_name: str | None,
     confirm: bool = False,
+    use_vision: bool = False,
 ) -> None:
     source_file = os.path.basename(pdf_path)
+    extract = extract_pdf_vision if use_vision else extract_pdf
+    engine = "Pixtral vision" if use_vision else "Docling"
 
     print(f"\n{'=' * 60}")
     print(f"PDF: {source_file}")
 
     if not game_name:
-        print("[0/3] Auto-detecting game name (first 2 pages, Docling + Mistral)...")
-        preview_pages = extract_pdf(pdf_path, max_pages=2)
+        print(f"[0/3] Auto-detecting game name (first 2 pages, {engine} + Mistral)...")
+        preview_pages = extract(pdf_path, max_pages=2)
         first_text = preview_pages[0].text if preview_pages else ""
         detected = _detect_game_name(first_text)
         print(f"      Detected: '{detected}'")
@@ -97,8 +106,8 @@ def _ingest_one(
         game_id = _slugify(game_name)
         print(f"      Game ID:  '{game_id}'")
 
-    print("[1/3] Extracting text (Docling)...")
-    pages = extract_pdf(pdf_path)
+    print(f"[1/3] Extracting text ({engine})...")
+    pages = extract(pdf_path)
     print(f"      {len(pages)} pages extracted.")
 
     print("[2/3] Splitting into chunks...")
@@ -112,10 +121,14 @@ def _ingest_one(
 
     print("[3/3] Indexing into Qdrant...")
     ensure_collection()
-    removed = delete_game(game_id)
+    # Index the new chunks first, then drop the old ones. This keeps the game's
+    # previous data intact if indexing fails (e.g. a transient API error), so a
+    # re-ingestion never leaves a game empty.
+    old_ids = game_point_ids(game_id)
+    indexed = index_chunks(chunks)
+    removed = delete_points(old_ids)
     if removed:
         print(f"      Replaced existing '{game_id}': {removed} old chunk(s) removed.")
-    indexed = index_chunks(chunks)
     print(f"      Done. {indexed} chunks indexed.")
     print(f"Game '{game_name}' ({game_id}) is ready to be queried.")
 
@@ -143,6 +156,14 @@ def main() -> None:
         action="store_true",
         help="Accept auto-detected names without asking (unattended batch).",
     )
+    parser.add_argument(
+        "--vision",
+        action="store_true",
+        help=(
+            "Transcribe pages with the Pixtral vision model instead of Docling OCR. "
+            "Much better for card-heavy games (slower, uses Mistral vision quota)."
+        ),
+    )
     args = parser.parse_args()
 
     # Confirm auto-detected names interactively, unless --yes is given.
@@ -167,7 +188,13 @@ def main() -> None:
         for p in pdfs:
             print(f"  - {os.path.basename(p)}")
         for pdf_path in pdfs:
-            _ingest_one(pdf_path, game_id=None, game_name=None, confirm=confirm)
+            _ingest_one(
+                pdf_path,
+                game_id=None,
+                game_name=None,
+                confirm=confirm,
+                use_vision=args.vision,
+            )
     else:
         if not os.path.isfile(args.pdf):
             parser.error(f"File not found: {args.pdf}")
@@ -176,6 +203,7 @@ def main() -> None:
             game_id=args.game_id,
             game_name=args.game_name,
             confirm=confirm,
+            use_vision=args.vision,
         )
 
 

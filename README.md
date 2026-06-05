@@ -100,8 +100,31 @@ For an **unattended batch** (accept every suggestion without prompting), add
 
 - `--game-id`: short, unique, lowercase id with no spaces (e.g. `catan`,
   `gallerist`). This is the key used to filter searches — **must be unique per
-  game**, reusing one adds chunks to the existing game.
+  game**. Re-running with the **same** `game_id` cleanly **replaces** that game
+  (old chunks are removed first), so re-ingest freely after tuning.
 - `--game-name`: the label shown in the app's game selector (e.g. `"CATAN"`).
+
+### Vision ingestion (card-heavy games)
+
+Plain OCR struggles with **card-heavy** rulebooks, where the rules are printed on
+many small cards or baked into artwork (garbled text, wrong page numbers). For
+those games, add `--vision` to transcribe each page with the Pixtral vision model
+instead of OCR:
+
+```bash
+.venv/bin/python scripts/ingest.py \
+    --pdf data/pdfs/your_card_game.pdf \
+    --game-id your-game-id \
+    --game-name "Display Name" \
+    --vision
+```
+
+- Produces much cleaner indexed text (and reads printed page numbers directly),
+  so text Q&A works on games where OCR fails.
+- Slower (one vision call per page) and uses the Mistral vision quota, so it is
+  opt-in. Keep the default OCR for text-dense rulebooks where it already works.
+- Configurable model via the `VISION_MODEL` env var (default
+  `pixtral-12b-latest`). Requires `pymupdf` (already in `requirements-ingest.txt`).
 
 The script extracts the text (first run downloads the OCR models, ~1 min),
 splits it into per-page chunks, and indexes them into Qdrant. The collection and

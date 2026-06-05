@@ -10,6 +10,7 @@ from functools import lru_cache
 from mistralai.client import Mistral
 
 from src.config import EMBEDDING_MODEL, get_mistral_api_key
+from src.retry import call_with_retry
 
 
 @lru_cache(maxsize=1)
@@ -19,9 +20,11 @@ def _get_client() -> Mistral:
 
 def _embed(texts: list[str]) -> list[list[float]]:
     client = _get_client()
-    response = client.embeddings.create(
-        model=EMBEDDING_MODEL,
-        inputs=texts,
+    response = call_with_retry(
+        lambda: client.embeddings.create(
+            model=EMBEDDING_MODEL,
+            inputs=texts,
+        )
     )
     return [item.embedding for item in response.data]
 
