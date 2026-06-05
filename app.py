@@ -1,11 +1,47 @@
 """Streamlit web UI: game selection, question, French answer + sources."""
 
+import hmac
+
 import streamlit as st
 
+from src.config import get_app_password
 from src.rag import answer
 from src.vector_store import list_games
 
 st.set_page_config(page_title="Board Game Rules", page_icon="🎲")
+
+
+def _check_password() -> bool:
+    """Gate the app behind a password when APP_PASSWORD is set.
+
+    If APP_PASSWORD is unset (e.g. a private deployment), access is open.
+    The password is compared with hmac.compare_digest to avoid timing attacks.
+    """
+    expected = get_app_password()
+    if not expected:
+        return True  # No password configured -> open access.
+
+    if st.session_state.get("password_ok"):
+        return True
+
+    def _on_submit() -> None:
+        entered = st.session_state.get("password_input", "")
+        st.session_state["password_ok"] = hmac.compare_digest(entered, expected)
+        # Never keep the raw password in session state.
+        st.session_state.pop("password_input", None)
+
+    st.title("🎲 Board game rules assistant")
+    st.text_input(
+        "Password", type="password", key="password_input", on_change=_on_submit
+    )
+    if "password_ok" in st.session_state and not st.session_state["password_ok"]:
+        st.error("Incorrect password.")
+    return False
+
+
+if not _check_password():
+    st.stop()
+
 st.title("🎲 Board game rules assistant")
 
 

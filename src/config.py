@@ -30,6 +30,11 @@ def get_qdrant_api_key() -> str:
     return _require("QDRANT_API_KEY")
 
 
+def get_app_password() -> str | None:
+    """Optional UI password. If unset/empty, the app is open (no password gate)."""
+    return os.getenv("APP_PASSWORD") or None
+
+
 # Parameters with defaults
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "mistral-embed")
 LLM_MODEL = os.getenv("LLM_MODEL", "mistral-small-latest")
