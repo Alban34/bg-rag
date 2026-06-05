@@ -11,7 +11,7 @@ env/
 private/
 
 # Data & models
-data/pdfs/*.pdf
+data/pdfs/**/*.pdf
 qdrant_storage/
 .cache/
 

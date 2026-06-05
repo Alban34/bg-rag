@@ -59,15 +59,29 @@ def _detect_printed_page(blocks: list[str], fallback: int) -> int:
     return fallback
 
 
-def extract_pdf(pdf_path: str) -> list[PageText]:
+def extract_pdf(pdf_path: str, max_pages: int | None = None) -> list[PageText]:
     """Extract a PDF as a list of per-page texts.
 
     Text items are grouped by their provenance page number, then remapped to the
     page number printed in the rulebook so that every chunk can be tied back to
     the exact page a reader sees.
+
+    Args:
+        pdf_path: Path to the PDF file.
+        max_pages: If set, stop after extracting this many pages (useful for
+            fast title detection without processing the whole document).
     """
     converter = _get_converter()
-    document = converter.convert(pdf_path).document
+    if max_pages is not None:
+        try:
+            document = converter.convert(
+                pdf_path, page_range=(1, max_pages)
+            ).document
+        except TypeError:
+            # Older Docling versions may not support page_range
+            document = converter.convert(pdf_path).document
+    else:
+        document = converter.convert(pdf_path).document
 
     pages: dict[int, list[str]] = {}
     for item in document.texts:

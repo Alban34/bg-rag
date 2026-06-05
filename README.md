@@ -61,6 +61,36 @@ Run everything through the venv interpreter: `.venv/bin/python ...`
 To add a board game to the assistant, drop its rulebook PDF in `data/pdfs/` and
 run the ingestion script once.
 
+### Option A — automatic (recommended for new games)
+
+Let the script detect the game name itself from the first page of the PDF:
+
+```bash
+# Single PDF, name auto-detected by Mistral (asks you to confirm):
+.venv/bin/python scripts/ingest.py --pdf data/pdfs/your_rulebook.pdf
+
+# Whole directory — indexes every *.pdf found, one by one:
+.venv/bin/python scripts/ingest.py --dir data/pdfs/
+```
+
+The script reads the first 2 pages, asks Mistral for the game title, and shows
+its suggestion. Press **Enter** to accept it, or type the correct name to
+override (then it derives the `game_id` slug, e.g. `"Flip 7"` → `flip_7`).
+
+> **Why confirm?** Auto-detection is best-effort. Some covers show only a
+> chapter name (e.g. *Sword & Sorcery* prints "Immortal Souls"), or the title is
+> baked into the artwork and the OCR can't read it. The confirmation step lets
+> you fix those cases in one keystroke without re-running the extraction.
+
+For an **unattended batch** (accept every suggestion without prompting), add
+`--yes`:
+
+```bash
+.venv/bin/python scripts/ingest.py --dir data/pdfs/ --yes
+```
+
+### Option B — explicit names
+
 ```bash
 .venv/bin/python scripts/ingest.py \
     --pdf data/pdfs/your_rulebook.pdf \
@@ -68,7 +98,6 @@ run the ingestion script once.
     --game-name "Display Name"
 ```
 
-- `--pdf`: path to the rulebook PDF (put the file in `data/pdfs/`).
 - `--game-id`: short, unique, lowercase id with no spaces (e.g. `catan`,
   `gallerist`). This is the key used to filter searches — **must be unique per
   game**, reusing one adds chunks to the existing game.
@@ -93,15 +122,13 @@ appears in the dropdown.
 ### Examples
 
 ```bash
-# Flip 7 (card game)
-.venv/bin/python scripts/ingest.py \
-    --pdf data/pdfs/25_FLIP_7_TB_RULES_C_ND_1.pdf \
-    --game-id flip7 --game-name "Flip 7"
+# Auto-detect everything in the pdfs folder:
+.venv/bin/python scripts/ingest.py --dir data/pdfs/
 
-# The Gallerist + its scoring expansion (two separate entries)
-.venv/bin/python scripts/ingest.py \
-    --pdf data/pdfs/The_Gallerist_rulebook_2022_v1_Public.pdf \
-    --game-id gallerist --game-name "The Gallerist"
+# Single PDF, auto-detected name:
+.venv/bin/python scripts/ingest.py --pdf data/pdfs/25_FLIP_7_TB_RULES_C_ND_1.pdf
+
+# Explicit names when auto-detection is wrong or for expansions:
 .venv/bin/python scripts/ingest.py \
     --pdf data/pdfs/Exp_Rules_pack_2020_EN_Public.pdf \
     --game-id gallerist-exp --game-name "The Gallerist — Scoring Expansion"

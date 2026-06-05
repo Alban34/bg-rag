@@ -31,7 +31,7 @@ flowchart TB
     subgraph Offline["Ingestion (offline, once per game)"]
         PDF[Rulebook PDF, EN] --> EX[Text extraction<br/>Docling: native + OCR]
         EX --> CH[Chunking<br/>+ game metadata]
-        CH --> EMB1[Embeddings<br/>gemini-embedding-001]
+        CH --> EMB1[Embeddings<br/>mistral-embed]
         EMB1 --> VDB[(Cloud vector store<br/>Qdrant)]
     end
 
@@ -40,7 +40,7 @@ flowchart TB
         EMB2 --> SEARCH[Game-filtered<br/>vector search]
         VDB --> SEARCH
         SEARCH --> CTX[Top-k chunks]
-        CTX --> LLM[Gemini 3.5 Flash<br/>French answer]
+        CTX --> LLM[Mistral Small<br/>French answer]
         LLM --> ANS[French answer + sources]
     end
 ```
@@ -59,35 +59,35 @@ flowchart TB
 | **Language** | Python 3.12+ | — | Most mature RAG ecosystem |
 | **Orchestration** | LangChain | LlamaIndex, or no framework | Thin glue; the pipeline is simple enough to keep dependencies light |
 | **PDF extraction** | **Docling** (IBM) | PyMuPDF + Tesseract | 2026 standard: handles native + scanned PDFs, built-in OCR, tables and layout, Markdown output |
-| **Embeddings** | **`gemini-embedding-001`** (API) | EmbeddingGemma (local, free) | Top of the multilingual MTEB leaderboard; strong EN↔FR alignment |
+| **Embeddings** | **`mistral-embed`** (API) | EmbeddingGemma (local, free) | Strong multilingual model with good EN↔FR alignment; free tier |
 | **Vector store** | **Qdrant Cloud** (free tier, 1 GB) | Pinecone free, pgvector | Payload filtering, persistent, generous free tier |
-| **LLM (generation)** | **`gemini-3.5-flash`** (free tier) | `gemini-2.5-flash`, `gemini-2.5-flash-lite` | Most capable Flash model; best reasoning on subtle rules. Tighter free-tier quota — model is configurable |
-| **Gemini SDK** | **`google-genai`** | — | The current unified SDK (replaces the deprecated `google-generativeai`) |
+| **LLM (generation)** | **`mistral-small-latest`** (free tier) | `mistral-medium-latest`, `mistral-large-latest` | Fast, capable, generous free tier; model is configurable |
+| **Mistral SDK** | **`mistralai`** | — | Official Python SDK |
 | **UI** | Streamlit | Gradio | Selector + text field in a few lines; mobile-friendly |
 | **Hosting** | Hugging Face Spaces (free) | Render free, local network | Native Streamlit support, public URL |
 | **Config / secrets** | `python-dotenv` + env vars | — | Keeps API keys out of the code |
 
 ### LLM choice — free models (June 2026)
 
-> ⚠️ `gemini-2.0-flash` has been **shut down**. Use a current model.
+- **`mistral-small-latest`** — *recommended default*: fast, capable, excellent French, and covered by Mistral's generous free tier ("La Plateforme" free experimentation tier). Best balance of quality and quota for in-game use.
+- **`mistral-medium-latest`**: stronger reasoning for subtle or ambiguous rules; use it if `mistral-small` ever misreads an edge case.
+- **`mistral-large-latest`**: the most capable model; reserve for the hardest rule interpretations.
 
-- **`gemini-3.5-flash`** — *recommended default*: the most capable Flash model ("sustained frontier-level intelligence", stable, knowledge cutoff Jan 2025), best for subtle rule reasoning, excellent French. As Google's top Flash model its **free-tier daily quota is tighter** than the 2.5 family — expect roughly a few dozen to ~100 requests/day. Exact numbers are only visible in AI Studio once signed in.
-- **`gemini-2.5-flash`**: strong reasoning, more generous free tier (~250 requests/day). Good fallback if you hit the 3.5 rate limit.
-- **`gemini-2.5-flash-lite`**: fastest and cheapest; ~1,000 requests/day free for higher traffic.
+The model is set via the `LLM_MODEL` env var, so switching requires no code change. Start on `mistral-small-latest`; bump to a larger model only if needed.
 
-The model is set via the `LLM_MODEL` env var, so switching requires no code change. Start on `gemini-3.5-flash`; fall back to `gemini-2.5-flash` if you hit the daily limit.
+Get a free key from [La Plateforme (console.mistral.ai)](https://console.mistral.ai/).
 
-Get a free key from [Google AI Studio](https://aistudio.google.com/apikey).
+> **SDK gotcha**: `mistralai` is a **namespace package** with no root `__init__.py` — `from mistralai import Mistral` fails. Import the client directly: `from mistralai.client import Mistral`.
 
-### Embeddings choice — `gemini-embedding-001`
+### Embeddings choice — `mistral-embed`
 
-`gemini-embedding-001` leads the multilingual MTEB benchmark and aligns English documents with French queries very well. It supports Matryoshka dimensions (e.g. 3072 / 1536 / 768); we use **768** to keep the Qdrant footprint small. Each query costs one embedding call (separate free-tier quota from generation).
+`mistral-embed` is Mistral's embedding model; it aligns English documents with French queries well and is served from the same API as the LLM (single provider, single key). It returns **1024-dimensional** vectors (set `EMBEDDING_DIM=1024` and the Qdrant collection accordingly). Unlike some providers it has **no `task_type` concept** — the same model embeds both documents and queries. Each query costs one embedding call (separate free-tier quota from generation).
 
 > **Fully-free alternative**: Google's **EmbeddingGemma** (~300M, on-device, multilingual, Matryoshka) runs locally with no API quota. Switch to it if you want zero embedding-API usage or offline ingestion.
 
 ### Managed-RAG note
 
-Gemini now offers a built-in **File Search** managed RAG tool. We deliberately keep a **custom Qdrant pipeline** for full control over chunking, per-game filtering, and persistence, and to stay vendor-portable. File Search is a valid shortcut if you later prefer to offload retrieval to Google.
+We deliberately keep a **custom Qdrant pipeline** for full control over chunking, per-game filtering, and persistence, and to stay vendor-portable (provider-agnostic: only `embeddings.py` and `llm.py` know about Mistral). If you later prefer a managed RAG offering you can swap retrieval out without touching the rest of the pipeline.
 
 ---
 
@@ -102,7 +102,7 @@ flowchart LR
     A[PDF] --> B[Docling convert<br/>auto OCR for scanned pages]
     B --> C[Structured text<br/>Markdown + page refs]
     C --> D[Chunking]
-    D --> E[Embeddings<br/>gemini-embedding-001]
+    D --> E[Embeddings<br/>mistral-embed]
     E --> F[(Upsert to Qdrant<br/>with metadata)]
 ```
 
@@ -164,14 +164,22 @@ Each chunk is stored with a payload:
 
 ```python
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.models import (
+    Distance, VectorParams, PointStruct, PayloadSchemaType,
+)
 
 client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
 
 if not client.collection_exists("boardgames"):
     client.create_collection(
         collection_name="boardgames",
-        vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+        vectors_config=VectorParams(size=1024, distance=Distance.COSINE),
+    )
+    # Filtering by game_id requires a payload index (Qdrant rejects the filter otherwise)
+    client.create_payload_index(
+        collection_name="boardgames",
+        field_name="game_id",
+        field_schema=PayloadSchemaType.KEYWORD,
     )
 
 client.upsert(collection_name="boardgames", points=points)
@@ -188,31 +196,29 @@ Online step, triggered on every question.
 ### 4.1 Game-filtered retrieval
 
 ```python
-from google import genai
+from mistralai.client import Mistral
 from qdrant_client.models import Filter, FieldCondition, MatchValue
 
-genai_client = genai.Client(api_key=GEMINI_API_KEY)
+mistral = Mistral(api_key=MISTRAL_API_KEY)
 
 def embed_query(text: str) -> list[float]:
-    resp = genai_client.models.embed_content(
-        model="gemini-embedding-001",
-        contents=text,
-        config={"task_type": "RETRIEVAL_QUERY", "output_dimensionality": 768},
-    )
-    return resp.embeddings[0].values
+    resp = mistral.embeddings.create(model="mistral-embed", inputs=[text])
+    return resp.data[0].embedding
 
 def retrieve(question_fr: str, game_id: str, k: int = 5):
-    return qdrant.search(
+    return qdrant.query_points(
         collection_name="boardgames",
-        query_vector=embed_query(question_fr),
+        query=embed_query(question_fr),
         query_filter=Filter(
             must=[FieldCondition(key="game_id", match=MatchValue(value=game_id))]
         ),
         limit=k,
-    )
+    ).points
 ```
 
-> **Task types matter**: use `RETRIEVAL_QUERY` when embedding questions and `RETRIEVAL_DOCUMENT` when embedding chunks during ingestion. Both must use the same `output_dimensionality`.
+> **No task types**: `mistral-embed` uses the same model for documents and queries — there is no `RETRIEVAL_QUERY`/`RETRIEVAL_DOCUMENT` distinction. Just make sure ingestion and querying both use `mistral-embed`.
+>
+> **Qdrant 1.18+**: `client.search()` was removed — use `client.query_points(...).points`. Filtering on `game_id` requires the payload index created in `ensure_collection`.
 
 ### 4.2 Prompt construction and generation
 
@@ -238,12 +244,14 @@ def build_prompt(question_fr, chunks):
 ```python
 def answer(question_fr, game_id):
     chunks = retrieve(question_fr, game_id)
-    resp = genai_client.models.generate_content(
-        model="gemini-3.5-flash",
-        contents=build_prompt(question_fr, chunks),
-        config={"system_instruction": SYSTEM_PROMPT},
+    resp = mistral.chat.complete(
+        model="mistral-small-latest",
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_prompt(question_fr, chunks)},
+        ],
     )
-    return resp.text, chunks  # answer + sources (pages)
+    return resp.choices[0].message.content, chunks  # answer + sources (pages)
 ```
 
 ### 4.3 Source display
@@ -252,9 +260,9 @@ Return the list of pages/excerpts used alongside the answer, so the user can qui
 
 ### 4.4 Latency optimizations ("answer in a few seconds")
 
-- Reuse a single `genai.Client` and Qdrant client (singletons; no per-request re-init).
+- Reuse a single `Mistral` client and Qdrant client (singletons; no per-request re-init).
 - `k = 4–6` chunks is enough; avoid overloading the context.
-- Use a **flash-class** model (`gemini-2.5-flash` / `flash-lite`).
+- Use a **small** model (`mistral-small-latest`) for low latency.
 - Optional: cache frequent questions (Streamlit `@st.cache_data`).
 
 ---
@@ -297,10 +305,10 @@ if st.button("Ask", type="primary") and question:
 Native Streamlit support, free, public URL, automatic restarts. Since data lives in Qdrant Cloud, an ephemeral Space does not affect the index.
 
 **Steps:**
-1. Create a Space → **Streamlit** SDK.
-2. Push the code (`app.py`, `requirements.txt`, `src/` modules).
-3. Add secrets under **Settings → Secrets**: `MISTRAL_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
-4. The Space builds and exposes a public URL.
+1. Create a Space. The SDK is driven by the YAML frontmatter in `README.md` (`sdk: streamlit`, `sdk_version`, `python_version`, `app_file: app.py`), so the picker choice at creation time does not matter \u2014 pushing the repo's README sets it to Streamlit.
+2. Push the code (`app.py`, `requirements.txt`, `README.md` with frontmatter, `src/` modules) to the Space's git remote.
+3. Add secrets under **Settings \u2192 Variables and secrets**: `MISTRAL_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
+4. The Space builds (installs `requirements.txt`) and exposes its URL. A **private** Space is free.
 
 > Using `mistral-embed` (API) means no large local model to load, so even the smallest free Space tier is sufficient. The Space installs only `requirements.txt` (runtime deps); the heavy ingestion libraries in `requirements-ingest.txt` (Docling, OCR) run locally only.
 
@@ -352,9 +360,9 @@ bg-rag/
 │   ├── config.py               # env vars / constants
 │   ├── extract.py              # Docling PDF extraction (native + OCR)
 │   ├── chunk.py                # splitting + metadata
-│   ├── embeddings.py           # gemini-embedding-001 wrapper
+│   ├── embeddings.py           # mistral-embed wrapper
 │   ├── vector_store.py         # Qdrant client: init, upsert, search, list_games
-│   ├── llm.py                  # Gemini generation wrapper (google-genai)
+│   ├── llm.py                  # Mistral generation wrapper (mistralai)
 │   └── rag.py                  # retrieve + build_prompt + answer
 ├── scripts/
 │   └── ingest.py               # CLI to ingest one game
@@ -363,26 +371,38 @@ bg-rag/
     └── test_rag.py
 ```
 
-### 7.1 Dependencies (`requirements.txt`)
+### 7.1 Dependencies — split runtime vs ingestion
+
+The app deployed to HF Spaces only needs the lightweight runtime deps; the heavy ingestion libraries (Docling, LangChain) run locally only. So dependencies are split in two files.
+
+`requirements.txt` (runtime — installed by the Space):
 
 ```text
-langchain
-langchain-text-splitters
-docling
 qdrant-client
-google-genai
+mistralai
 streamlit
 python-dotenv
 ```
 
+`requirements-ingest.txt` (local ingestion — adds the heavy libs):
+
+```text
+-r requirements.txt
+langchain
+langchain-text-splitters
+docling
+```
+
+> `src/vector_store.py` must not import `src/chunk.py` (which pulls LangChain) at runtime — `Chunk` is imported under a `TYPE_CHECKING` guard so the deployed Space never needs the ingestion libs.
+
 ### 7.2 Environment variables (`.env.example`)
 
 ```dotenv
-GEMINI_API_KEY=your_gemini_key
+MISTRAL_API_KEY=your_mistral_key
 QDRANT_URL=https://xxxx.cloud.qdrant.io
 QDRANT_API_KEY=your_qdrant_key
-EMBEDDING_MODEL=gemini-embedding-001
-LLM_MODEL=gemini-3.5-flash
+EMBEDDING_MODEL=mistral-embed
+LLM_MODEL=mistral-small-latest
 QDRANT_COLLECTION=boardgames
 ```
 
@@ -405,7 +425,7 @@ Suggested order; each step is independently testable:
 1. **Project setup**: structure, `requirements.txt`, `.env`, `config.py`.
 2. **Extraction** (`extract.py`): Docling convert to Markdown. Test on one native and one scanned PDF.
 3. **Chunking** (`chunk.py`): splitting + metadata. Verify sizes/overlap.
-4. **Embeddings** (`embeddings.py`): `gemini-embedding-001` with correct task types and dimensionality.
+4. **Embeddings** (`embeddings.py`): `mistral-embed` (dim 1024, no task types).
 5. **Vector store** (`vector_store.py`): create collection, upsert, filtered search, `list_games`.
 6. **Ingestion CLI** (`ingest.py`): chain steps 2→5 on the first game.
 7. **RAG** (`rag.py` + `llm.py`): filtered retrieval + French generation + sources.
@@ -417,29 +437,25 @@ Suggested order; each step is independently testable:
 
 ## 9. Free-Tier Quotas and Limits
 
-> ⚠️ Free-tier numbers fluctuate. Verify the exact values in [AI Studio → Rate limits](https://aistudio.google.com/rate-limit) once signed in. Values below are approximate as of June 2026.
+> ⚠️ Free-tier numbers fluctuate. Verify the exact values in the [Mistral console](https://console.mistral.ai/) once signed in. Values below are approximate as of June 2026.
 
-Each question costs **2 calls**: one embedding (`gemini-embedding-001`) + one generation (`gemini-3.5-flash`). The **per-day (RPD)** limit of each model is the binding constraint.
+Each question costs **2 calls**: one embedding (`mistral-embed`) + one generation (`mistral-small-latest`). Mistral's free "experimentation" tier is rate-limited mainly by requests-per-second/minute rather than a hard daily cap; in practice it is ample for in-game use.
 
-| Service | Free tier | Approx. limit |
+| Service | Free tier | Notes |
 |---|---|---|
-| `gemini-3.5-flash` (generation) | Free tier | Tighter (top Flash model); ~a few dozen–100 requests/day |
-| `gemini-2.5-flash` (generation) | Free tier | ~10 RPM, ~250 requests/day |
-| `gemini-2.5-flash-lite` (generation) | Free tier | ~15 RPM, ~1,000 requests/day |
-| `gemini-embedding-001` (embeddings) | Free tier | ~100 RPM, ~1,000 requests/day |
+| `mistral-small-latest` (generation) | Free experimentation tier | Rate-limited per minute; generous for interactive use |
+| `mistral-embed` (embeddings) | Free experimentation tier | Same key/account as generation |
 | **Qdrant Cloud** | Free cluster, 1 GB | ~1 GB of vectors (ample for dozens of rulebooks) |
 | **Hugging Face Spaces** | Free CPU tier | Shared CPU/RAM; fine since embeddings are API-based |
 
 **In practice:**
-- With `gemini-3.5-flash`: tighter daily cap, but enough for in-game use (a few dozen questions per session). Exact quota visible in AI Studio.
-- With `gemini-2.5-flash`: ~**250 questions/day**.
-- With `gemini-2.5-flash-lite`: ~**1,000 questions/day**.
-- The model is configurable via `LLM_MODEL`, so you can downgrade instantly if rate-limited.
+- `mistral-small-latest` is fast and the free tier comfortably covers a few dozen questions per game session.
+- The model is configurable via `LLM_MODEL`, so you can switch to `mistral-medium-latest`/`mistral-large-latest` for harder rules, or back down if rate-limited.
 
-**Volume estimate**: a ~30-page rulebook ≈ 150–300 chunks ≈ 150–300 vectors of dimension 768. Dozens of games stay well under Qdrant's free limit.
+**Volume estimate**: a ~30-page rulebook ≈ 150–300 chunks ≈ 150–300 vectors of dimension 1024. Dozens of games stay well under Qdrant's free limit.
 
 ---
 
 ### Next step
 
-Once this plan is validated, I can generate the code skeleton (`src/` modules, `ingest.py`, `app.py`) aligned with this June 2026 stack — in English, with French-only Q&A.
+The plan, code skeleton (`src/` modules, `ingest.py`, `app.py`), ingestion, and deployment are implemented and live — see the roadmap above (all steps complete). The codebase is in English with French-only Q&A.

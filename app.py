@@ -29,9 +29,11 @@ game = st.selectbox(
     format_func=lambda g: g["name"],
 )
 
-question = st.text_input("Your question (in French)")
+with st.form("question_form"):
+    question = st.text_input("Your question (in French)")
+    submitted = st.form_submit_button("Ask", type="primary")
 
-if st.button("Ask", type="primary") and question:
+if submitted and question:
     with st.spinner("Searching the rules..."):
         result = answer(question, game["id"])
     st.markdown(result.text)
